@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
 # sinit.sh - set up a fresh machine: zsh (default shell, history, completion),
-# git, gh, tailscale, neovim, gcloud, uv, nvm + node (stable).
+# a prompt with a git status line, git, gh, gitui, zoxide, tailscale, neovim,
+# gcloud, uv, nvm + node. Versions are pinned below where the script can pin them.
 #
 # Supports: macOS, Ubuntu/Debian/Raspberry Pi OS (x86_64 + arm64),
 #           Arch/Omarchy, Windows via WSL.
 #
 # Usage:  bash sinit.sh
 #         SINIT_SKIP="gcloud tailscale" bash sinit.sh   # skip steps by name:
-#         base gh neovim tailscale gcloud uv node plugins zshrc shell
+#         base gh gitui zoxide neovim tailscale gcloud uv node plugins zshrc shell
 #
-# Safe to run again: every step is idempotent.
+# Safe to run again: every step is idempotent. A second run changes a pinned
+# tool only when its version below has changed.
 
 set -uo pipefail
 
@@ -19,6 +21,17 @@ GCLOUD_HOME_DIR="$HOME/.local/share/google-cloud-sdk"
 NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
 FAILED=()
 SKIPPED=()
+
+# Pinned versions, so every machine gets the same tools. Bump here, then run again.
+# Homebrew and pacman cannot pin: on macOS and Arch, gitui, zoxide, uv and neovim
+# follow the package manager. nvm, node and the zsh plugins are pinned everywhere.
+GITUI_VERSION=0.28.1
+ZOXIDE_VERSION=0.11.0
+UV_VERSION=0.13.17
+NEOVIM_VERSION=0.13.0
+NVM_VERSION=0.42.0
+NODE_VERSION=26.15.0
+ZSH_PLUGINS="zsh-users/zsh-autosuggestions@v0.7.1 zsh-users/zsh-completions@0.36.0 zsh-users/zsh-syntax-highlighting@0.8.0"
 
 # ---------------------------------------------------------------- helpers --
 
@@ -30,6 +43,8 @@ ok()   { printf '%s ok%s  %s\n' "$G" "$N" "$*"; }
 warn() { printf '%swarn%s %s\n' "$Y" "$N" "$*" >&2; }
 die()  { printf '%sfail%s %s\n' "$R" "$N" "$*" >&2; exit 1; }
 has()  { command -v "$1" >/dev/null 2>&1; }
+# is_ver CMD VERSION: true if CMD is installed and reports VERSION.
+is_ver() { "$1" --version 2>/dev/null | head -n 1 | grep -qF "$2"; }
 
 # Run one step in a subshell so a failure is reported but does not stop the rest.
 step() {
@@ -110,6 +125,54 @@ install_gh() {
   esac
 }
 
+install_gitui() {
+  case "$PM" in
+    brew)   brew install gitui ;;
+    pacman) pacman_install gitui ;;
+    apt)
+      # Not in the apt repos: use the official static build.
+      is_ver gitui "$GITUI_VERSION" && return 0
+      local a tmp
+      case "$ARCH" in
+        x86_64)        a=x86_64 ;;
+        aarch64|arm64) a=aarch64 ;;
+        armv7l)        a=armv7 ;;
+        armv6l)        a=arm ;;
+        *)             die "no gitui build for $ARCH" ;;
+      esac
+      tmp="$(mktemp -d)"
+      curl -fsSL "https://github.com/gitui-org/gitui/releases/download/v$GITUI_VERSION/gitui-linux-$a.tar.gz" \
+        | tar -xz -C "$tmp"
+      "$tmp/gitui" --version >/dev/null
+      $SUDO install -m 755 "$tmp/gitui" /usr/local/bin/gitui
+      rm -rf "$tmp" ;;
+  esac
+}
+
+install_zoxide() {
+  case "$PM" in
+    brew)   brew install zoxide ;;
+    pacman) pacman_install zoxide ;;
+    apt)
+      # apt's zoxide is old: use the official static build.
+      is_ver zoxide "$ZOXIDE_VERSION" && return 0
+      local a tmp
+      case "$ARCH" in
+        x86_64)        a=x86_64-unknown-linux-musl ;;
+        aarch64|arm64) a=aarch64-unknown-linux-musl ;;
+        armv7l)        a=armv7-unknown-linux-musleabihf ;;
+        armv6l)        a=arm-unknown-linux-musleabihf ;;
+        *)             die "no zoxide build for $ARCH" ;;
+      esac
+      tmp="$(mktemp -d)"
+      curl -fsSL "https://github.com/ajeetdsouza/zoxide/releases/download/v$ZOXIDE_VERSION/zoxide-$ZOXIDE_VERSION-$a.tar.gz" \
+        | tar -xz -C "$tmp"
+      "$tmp/zoxide" --version >/dev/null
+      $SUDO install -m 755 "$tmp/zoxide" /usr/local/bin/zoxide
+      rm -rf "$tmp" ;;
+  esac
+}
+
 install_neovim() {
   case "$PM" in
     brew)   brew install neovim ;;
@@ -122,8 +185,9 @@ install_neovim() {
         aarch64|arm64) a=arm64 ;;
         *)             apt_install neovim; return ;;
       esac
+      is_ver nvim "v$NEOVIM_VERSION" && return 0
       tmp="$(mktemp -d)"
-      if curl -fsSL "https://github.com/neovim/neovim/releases/latest/download/nvim-linux-$a.tar.gz" \
+      if curl -fsSL "https://github.com/neovim/neovim/releases/download/v$NEOVIM_VERSION/nvim-linux-$a.tar.gz" \
            | tar -xz -C "$tmp" && "$tmp/nvim-linux-$a/bin/nvim" --version >/dev/null 2>&1; then
         $SUDO rm -rf /opt/nvim
         $SUDO mv "$tmp/nvim-linux-$a" /opt/nvim
@@ -182,36 +246,36 @@ install_uv() {
     brew)   brew install uv ;;
     pacman) pacman_install uv ;;
     apt)
-      if has uv || [ -x "$HOME/.local/bin/uv" ]; then return 0; fi
+      is_ver "$HOME/.local/bin/uv" "$UV_VERSION" && return 0
       # Installs to ~/.local/bin; PATH is handled by the zshrc block.
-      curl -LsSf https://astral.sh/uv/install.sh | env UV_NO_MODIFY_PATH=1 sh ;;
+      curl -LsSf "https://astral.sh/uv/$UV_VERSION/install.sh" | env UV_NO_MODIFY_PATH=1 sh ;;
   esac
 }
 
 install_node() {
-  # nvm from git (its documented manual install), pinned to the newest release tag.
-  local tag
+  # nvm from git (its documented manual install), at the pinned release tag.
+  local tag="v$NVM_VERSION"
   if [ -d "$NVM_DIR/.git" ]; then git -C "$NVM_DIR" fetch --quiet --tags origin
   else git clone --quiet https://github.com/nvm-sh/nvm.git "$NVM_DIR"; fi
-  tag="$(git -C "$NVM_DIR" describe --abbrev=0 --tags --match 'v[0-9]*' "$(git -C "$NVM_DIR" rev-list --tags --max-count=1)")"
   git -C "$NVM_DIR" checkout --quiet "$tag"
   # nvm.sh is not written for `set -eu`, so check results by hand.
   set +eu
   export NVM_DIR
   # shellcheck disable=SC1091
   . "$NVM_DIR/nvm.sh" || exit 1
-  nvm install stable || exit 1
-  nvm alias default stable >/dev/null || exit 1
+  nvm install "$NODE_VERSION" || exit 1
+  nvm alias default "$NODE_VERSION" >/dev/null || exit 1
   echo "nvm $tag, node $(node --version)"
 }
 
 install_zsh_plugins() {
-  local repo dir
+  local spec repo tag dir
   mkdir -p "$PLUGIN_DIR"
-  for repo in zsh-users/zsh-autosuggestions zsh-users/zsh-completions zsh-users/zsh-syntax-highlighting; do
-    dir="$PLUGIN_DIR/${repo#*/}"
-    if [ -d "$dir/.git" ]; then git -C "$dir" pull --quiet --ff-only || true
-    else git clone --quiet --depth 1 "https://github.com/$repo.git" "$dir"; fi
+  for spec in $ZSH_PLUGINS; do
+    repo="${spec%@*}" tag="${spec#*@}" dir="$PLUGIN_DIR/${repo#*/}"
+    [ -d "$dir/.git" ] || git init --quiet "$dir"
+    git -C "$dir" fetch --quiet --depth 1 "https://github.com/$repo.git" "refs/tags/$tag:refs/tags/$tag"
+    git -C "$dir" checkout --quiet "$tag"
   done
 }
 
@@ -261,6 +325,19 @@ zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}' 'r:|[._-]=* r:|=*'
 zstyle ':completion:*' list-colors ''
 setopt AUTO_CD COMPLETE_IN_WORD
 
+# Prompt with a git status line: dir, branch, * unstaged, + staged, |action (rebase, merge, ...)
+autoload -Uz vcs_info add-zsh-hook
+zstyle ':vcs_info:*' enable git
+zstyle ':vcs_info:git:*' check-for-changes true
+zstyle ':vcs_info:git:*' unstagedstr '*'
+zstyle ':vcs_info:git:*' stagedstr '+'
+zstyle ':vcs_info:git:*' formats ' %F{magenta}%b%F{yellow}%u%c%f'
+zstyle ':vcs_info:git:*' actionformats ' %F{magenta}%b%F{red}|%a%F{yellow}%u%c%f'
+add-zsh-hook precmd vcs_info
+setopt PROMPT_SUBST
+PROMPT='%F{blue}%~%f${vcs_info_msg_0_} %(?.%F{green}.%F{red})%#%f '
+[[ -n $SSH_CONNECTION ]] && PROMPT="%F{cyan}%m%f $PROMPT"
+
 # gcloud (PATH for the home install, completion for all)
 for _g in "$HOME/.local/share/google-cloud-sdk" "${HOMEBREW_PREFIX:-/nonexistent}/share/google-cloud-sdk" \
           /usr/share/google-cloud-sdk /usr/lib/google-cloud-sdk /opt/google-cloud-cli; do
@@ -275,7 +352,10 @@ unset _g
 # uv
 command -v uv >/dev/null && eval "$(uv generate-shell-completion zsh)"
 
-# nvm + node (default alias: stable)
+# zoxide: `z foo` jumps to the best-matching visited dir, `zi` picks interactively
+command -v zoxide >/dev/null && eval "$(zoxide init zsh)"
+
+# nvm + node (default alias: the version sinit pinned)
 export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
 [[ -s $NVM_DIR/nvm.sh ]] && source "$NVM_DIR/nvm.sh"
 [[ -s $NVM_DIR/bash_completion ]] && source "$NVM_DIR/bash_completion"
@@ -320,6 +400,8 @@ step pm setup_pm
 
 step base      install_base
 step gh        install_gh
+step gitui     install_gitui
+step zoxide    install_zoxide
 step neovim    install_neovim
 step tailscale install_tailscale
 step gcloud    install_gcloud
