@@ -308,6 +308,19 @@ unset _b
 [[ -d $HOME/.local/bin ]] && path=("$HOME/.local/bin" $path)
 typeset -U path
 
+# Start in tmux: reattach to a detached session, or open a new one. Leaving tmux
+# closes the terminal; if tmux fails, carry on in a plain shell. Not in editor or Rex
+# terminals, under sudo, or for `zsh -ic`. Opt out: SINIT_TMUX=0 in ~/.zshenv.
+if [[ ${SINIT_TMUX:-1} != 0 && -o interactive && -t 0 && -t 1 && -z $ZSH_EXECUTION_STRING &&
+      -z $TMUX && -z $SUDO_USER && -z $REX_BLOCK && $TERM != dumb &&
+      $TERM_PROGRAM != (vscode|zed) && $TERMINAL_EMULATOR != JetBrains* ]] &&
+   command -v tmux >/dev/null; then
+  _s="$(tmux list-sessions -F '#{session_attached} #{session_id}' 2>/dev/null | awk '$1==0{print $2; exit}')"
+  if [[ -n $_s ]]; then tmux attach-session -t "$_s" && exit
+  else SHELL="$(command -v zsh)" tmux new-session && exit; fi
+  unset _s
+fi
+
 # History
 HISTFILE="$HOME/.zsh_history"
 HISTSIZE=100000

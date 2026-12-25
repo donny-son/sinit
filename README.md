@@ -61,6 +61,23 @@ A failed step is reported at the end and does not stop the others.
 - the `%` turns red when the last command failed
 - the hostname is shown first when you are connected over SSH
 
+## tmux by default
+
+Every new terminal or SSH login starts in tmux. It reattaches to a detached
+session if there is one, so a dropped SSH connection picks up where it left
+off; otherwise it opens a new session. Detaching (`Ctrl-b d`) or exiting closes
+the terminal. If tmux cannot start, you get a plain shell.
+
+It stays out of VS Code, Zed, JetBrains and Rex terminals, and `sudo` shells.
+When you SSH from inside tmux, the remote tmux is nested: press `Ctrl-b` twice
+to reach it.
+
+To turn it off on a machine:
+
+```sh
+echo 'SINIT_TMUX=0' >> ~/.zshenv
+```
+
 ## Your `~/.zshrc`
 
 sinit writes its settings between two markers and leaves the rest of the file
