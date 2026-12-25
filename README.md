@@ -31,6 +31,7 @@ gcloud init
 | `gh` | GitHub CLI |
 | `gitui` | terminal UI for git |
 | `zoxide` | `z foo` jumps to the best-matching directory you have visited, `zi` picks one interactively |
+| `tmux` | terminal multiplexer |
 | `neovim` | Neovim, set as `EDITOR` |
 | `tailscale` | Tailscale (skipped on WSL: install it on the Windows host) |
 | `gcloud` | Google Cloud CLI |
@@ -85,8 +86,8 @@ tools:
 | gitui, zoxide, uv, neovim | Ubuntu / Debian / Raspberry Pi OS |
 
 On macOS and Arch, gitui, zoxide, uv and neovim come from Homebrew and pacman,
-which install their current version. Everything else (gh, tailscale, gcloud,
-the base tools) follows the package manager on every platform.
+which install their current version. Everything else (gh, tmux, tailscale,
+gcloud, the base tools) follows the package manager on every platform.
 
 ## Running it again
 

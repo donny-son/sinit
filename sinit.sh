@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # sinit.sh - set up a fresh machine: zsh (default shell, history, completion),
-# a prompt with a git status line, git, gh, gitui, zoxide, tailscale, neovim,
-# gcloud, uv, nvm + node. Versions are pinned below where the script can pin them.
+# a prompt with a git status line, git, gh, gitui, zoxide, tmux, tailscale,
+# neovim, gcloud, uv, nvm + node. Versions are pinned below where the script can pin them.
 #
 # Supports: macOS, Ubuntu/Debian/Raspberry Pi OS (x86_64 + arm64),
 #           Arch/Omarchy, Windows via WSL.
 #
 # Usage:  bash sinit.sh
 #         SINIT_SKIP="gcloud tailscale" bash sinit.sh   # skip steps by name:
-#         base gh gitui zoxide neovim tailscale gcloud uv node plugins zshrc shell
+#         base gh gitui zoxide tmux neovim tailscale gcloud uv node plugins zshrc shell
 #
 # Safe to run again: every step is idempotent. A second run changes a pinned
 # tool only when its version below has changed.
@@ -170,6 +170,14 @@ install_zoxide() {
       "$tmp/zoxide" --version >/dev/null
       $SUDO install -m 755 "$tmp/zoxide" /usr/local/bin/zoxide
       rm -rf "$tmp" ;;
+  esac
+}
+
+install_tmux() {
+  case "$PM" in
+    brew)   brew install tmux ;;
+    apt)    apt_install tmux ;;
+    pacman) pacman_install tmux ;;
   esac
 }
 
@@ -402,6 +410,7 @@ step base      install_base
 step gh        install_gh
 step gitui     install_gitui
 step zoxide    install_zoxide
+step tmux      install_tmux
 step neovim    install_neovim
 step tailscale install_tailscale
 step gcloud    install_gcloud
