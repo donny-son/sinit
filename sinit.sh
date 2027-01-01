@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # sinit.sh - set up a fresh machine: zsh (default shell, history, completion),
-# a prompt with a git status line, git, gh, gitui, zoxide, tmux, tailscale,
-# neovim, gcloud, uv, nvm + node. Versions are pinned below where the script can pin them.
+# a prompt with a git status line, git, gh, gitui, fzf, zoxide, tmux,
+# tailscale, neovim, gcloud, uv, nvm + node. Versions are pinned below where the script can pin them.
 #
 # Supports: macOS, Ubuntu/Debian/Raspberry Pi OS (x86_64 + arm64),
 #           Arch/Omarchy, Windows via WSL.
 #
 # Usage:  bash sinit.sh
 #         SINIT_SKIP="gcloud tailscale" bash sinit.sh   # skip steps by name:
-#         base gh gitui zoxide tmux neovim tailscale gcloud uv node plugins zshrc shell
+#         base gh gitui fzf zoxide tmux neovim tailscale gcloud uv node plugins zshrc shell
 #
 # Safe to run again: every step is idempotent. A second run changes a pinned
 # tool only when its version below has changed.
@@ -23,9 +23,10 @@ FAILED=()
 SKIPPED=()
 
 # Pinned versions, so every machine gets the same tools. Bump here, then run again.
-# Homebrew and pacman cannot pin: on macOS and Arch, gitui, zoxide, uv and neovim
-# follow the package manager. nvm, node and the zsh plugins are pinned everywhere.
+# Homebrew and pacman cannot pin: on macOS and Arch, gitui, fzf, zoxide, uv and
+# neovim follow the package manager. nvm, node and the zsh plugins are pinned everywhere.
 GITUI_VERSION=0.28.1
+FZF_VERSION=0.77.0
 ZOXIDE_VERSION=0.11.0
 UV_VERSION=0.13.17
 NEOVIM_VERSION=0.13.0
@@ -145,6 +146,30 @@ install_gitui() {
         | tar -xz -C "$tmp"
       "$tmp/gitui" --version >/dev/null
       $SUDO install -m 755 "$tmp/gitui" /usr/local/bin/gitui
+      rm -rf "$tmp" ;;
+  esac
+}
+
+install_fzf() {
+  case "$PM" in
+    brew)   brew install fzf ;;
+    pacman) pacman_install fzf ;;
+    apt)
+      # apt's fzf can be too old for `fzf --zsh`: use the official static build.
+      is_ver fzf "$FZF_VERSION" && return 0
+      local a tmp
+      case "$ARCH" in
+        x86_64)        a=amd64 ;;
+        aarch64|arm64) a=arm64 ;;
+        armv7l)        a=armv7 ;;
+        armv6l)        a=armv6 ;;
+        *)             die "no fzf build for $ARCH" ;;
+      esac
+      tmp="$(mktemp -d)"
+      curl -fsSL "https://github.com/junegunn/fzf/releases/download/v$FZF_VERSION/fzf-$FZF_VERSION-linux_$a.tar.gz" \
+        | tar -xz -C "$tmp"
+      "$tmp/fzf" --version >/dev/null
+      $SUDO install -m 755 "$tmp/fzf" /usr/local/bin/fzf
       rm -rf "$tmp" ;;
   esac
 }
@@ -373,7 +398,11 @@ unset _g
 # uv
 command -v uv >/dev/null && eval "$(uv generate-shell-completion zsh)"
 
-# zoxide: `z foo` jumps to the best-matching visited dir, `zi` picks interactively
+# fzf: Ctrl-R searches history, Ctrl-T inserts a file path, Alt-C changes directory,
+# `**<Tab>` completes fuzzily
+command -v fzf >/dev/null && eval "$(fzf --zsh)"
+
+# zoxide: `z foo` jumps to the best-matching visited dir, `zi` picks interactively (with fzf)
 command -v zoxide >/dev/null && eval "$(zoxide init zsh)"
 
 # nvm + node (default alias: the version sinit pinned)
@@ -422,6 +451,7 @@ step pm setup_pm
 step base      install_base
 step gh        install_gh
 step gitui     install_gitui
+step fzf       install_fzf
 step zoxide    install_zoxide
 step tmux      install_tmux
 step neovim    install_neovim
